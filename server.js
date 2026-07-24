@@ -64,6 +64,23 @@ function ensureAdmin(req, res, next) {
   });
 }
 
+function runDbStatement(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    const handleResult = (error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    };
+
+    const result = db.run(sql, params, handleResult);
+    if (result && typeof result.then === 'function') {
+      result.then(() => resolve()).catch(reject);
+    }
+  });
+}
+
 function initDatabase() {
   const isPostgres = db.type === 'postgres';
   const idColumnDefinition = isPostgres ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
@@ -81,67 +98,61 @@ function initDatabase() {
     : `INSERT OR IGNORE INTO users (document, fullName, username, passwordHash, role, createdAt)
        VALUES (?, ?, ?, ?, ?, ?)`;
 
-  db.serialize(() => {
-    db.run(`
-      CREATE TABLE IF NOT EXISTS branches (
-        id ${idColumnDefinition},
-        name TEXT NOT NULL,
-        location TEXT,
-        createdAt TEXT NOT NULL
-      )
-    `);
+  return new Promise(async (resolve, reject) => {
+    try {
+      await runDbStatement(`
+        CREATE TABLE IF NOT EXISTS branches (
+          id ${idColumnDefinition},
+          name TEXT NOT NULL,
+          location TEXT,
+          createdAt TEXT NOT NULL
+        )
+      `);
 
-    db.run(`
-      CREATE TABLE IF NOT EXISTS users (
-        id ${idColumnDefinition},
-        document TEXT UNIQUE,
-        fullName TEXT NOT NULL,
-        username TEXT UNIQUE,
-        passwordHash TEXT,
-        role TEXT NOT NULL DEFAULT 'user',
-        createdAt TEXT NOT NULL
-      )
-    `);
+      await runDbStatement(`
+        CREATE TABLE IF NOT EXISTS users (
+          id ${idColumnDefinition},
+          document TEXT UNIQUE,
+          fullName TEXT NOT NULL,
+          username TEXT UNIQUE,
+          passwordHash TEXT,
+          role TEXT NOT NULL DEFAULT 'user',
+          createdAt TEXT NOT NULL
+        )
+      `);
 
-    db.run(`
-      CREATE TABLE IF NOT EXISTS attendance_records (
-        id ${idColumnDefinition},
-        branchId INTEGER NOT NULL,
-        employeeId TEXT NOT NULL,
-        employeeName TEXT NOT NULL,
-        scannedAt TEXT NOT NULL,
-        scanDate TEXT NOT NULL,
-        deviceInfo TEXT,
-        source TEXT NOT NULL DEFAULT 'qr',
-        qrToken TEXT,
-        attendanceType TEXT DEFAULT 'entrada',
-        verified ${verifiedColumnDefinition},
-        createdAt TEXT,
-        FOREIGN KEY(branchId) REFERENCES branches(id)
-      )
-    `);
+      await runDbStatement(`
+        CREATE TABLE IF NOT EXISTS attendance_records (
+          id ${idColumnDefinition},
+          branchId INTEGER NOT NULL,
+          employeeId TEXT NOT NULL,
+          employeeName TEXT NOT NULL,
+          scannedAt TEXT NOT NULL,
+          scanDate TEXT NOT NULL,
+          deviceInfo TEXT,
+          source TEXT NOT NULL DEFAULT 'qr',
+          qrToken TEXT,
+          attendanceType TEXT DEFAULT 'entrada',
+          verified ${verifiedColumnDefinition},
+          createdAt TEXT,
+          FOREIGN KEY(branchId) REFERENCES branches(id)
+        )
+      `);
 
-    if (!isPostgres) {
-      db.run('ALTER TABLE attendance_records ADD COLUMN attendanceType TEXT DEFAULT "entrada"', (err) => {
-        if (err && !/duplicate column/i.test(err.message)) {
-          console.warn('No se pudo agregar attendanceType:', err.message);
-        }
-      });
+      if (!isPostgres) {
+        await runDbStatement('ALTER TABLE attendance_records ADD COLUMN attendanceType TEXT DEFAULT "entrada"');
+        await runDbStatement('ALTER TABLE attendance_records ADD COLUMN verified INTEGER NOT NULL DEFAULT 0');
+      }
 
-      db.run('ALTER TABLE attendance_records ADD COLUMN verified INTEGER NOT NULL DEFAULT 0', (err) => {
-        if (err && !/duplicate column/i.test(err.message)) {
-          console.warn('No se pudo agregar verified:', err.message);
-        }
-      });
+      await runDbStatement(branchSeedSql, ['Sede Central', 'Bogotá', new Date().toISOString()]);
+
+      const adminPasswordHash = await hashPassword('admin123');
+      await runDbStatement(adminSeedSql, ['0000000000', 'Administrador', 'admin', adminPasswordHash, 'admin', new Date().toISOString()]);
+      resolve();
+    } catch (error) {
+      console.error('No se pudo inicializar la base de datos:', error.message);
+      reject(error);
     }
-
-    db.run(branchSeedSql, ['Sede Central', 'Bogotá', new Date().toISOString()]);
-
-    hashPassword('admin123').then((adminPasswordHash) => {
-      db.run(adminSeedSql, ['0000000000', 'Administrador', 'admin', adminPasswordHash, 'admin', new Date().toISOString()]);
-    }).catch((error) => {
-      console.error('No se pudo crear el usuario administrador inicial:', error.message);
-    });
   });
 }
 
@@ -366,8 +377,13 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-initDatabase();
-
-app.listen(PORT, () => {
-  console.log(`Servidor activo en http://localhost:${PORT}`);
-});
+initDatabase()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Servidor activo en http://localhost:${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error('No se pudo iniciar el servidor:', error.message);
+    process.exit(1);
+  });
