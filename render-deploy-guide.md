@@ -15,11 +15,16 @@
 ## 3. Variables de entorno
 Agregar estas variables en Render:
 
-- NODE_ENV=production
-- JWT_SECRET=una_cadena_segura
-- JWT_EXPIRES_IN=8h
-- DB_CLIENT=postgres
-- DATABASE_URL=postgres://usuario:password@host:5432/base_de_datos
+- NODE_ENV=production  
+  - Se puede dejar así.
+- JWT_SECRET=una_cadena_larga_y_aleatoria  
+  - Debe cambiarse por un valor real y seguro.
+- JWT_EXPIRES_IN=8h  
+  - Se puede dejar así o ajustar a 1h/24h según prefieras.
+- DB_CLIENT=postgres  
+  - Se puede dejar así.
+- DATABASE_URL=postgres://usuario:password@host:5432/base_de_datos  
+  - Debe cambiarse por la URL real de tu base PostgreSQL.
 
 ## 4. Base de datos PostgreSQL
 - Crear una base PostgreSQL externa o usar un servicio gestionado.
