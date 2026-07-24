@@ -31,62 +31,75 @@ function createDatabase(overrides = {}) {
 
   if (config.client === 'postgres' && config.connectionString) {
     const pool = new Pool({ connectionString: config.connectionString });
+    let pendingOperation = Promise.resolve();
+
+    const queueOperation = (operation) => {
+      const nextOperation = pendingOperation.then(operation, operation);
+      pendingOperation = nextOperation.catch(() => undefined);
+      return nextOperation;
+    };
 
     return {
       type: 'postgres',
       config,
       serialize(fn) {
-        return fn();
+        return queueOperation(() => Promise.resolve().then(() => fn()));
       },
       run(sql, params = [], callback) {
-        const query = toPostgresQuery(sql, params);
-        return pool.query(query.sql, query.params).then((result) => {
-          const context = {
-            lastID: result.rows?.[0]?.id ?? null,
-            changes: result.rowCount ?? 0,
-          };
-          if (typeof callback === 'function') {
-            callback.call(context, null, result);
-          }
-          return context;
-        }).catch((error) => {
-          if (typeof callback === 'function') {
-            callback.call({ lastID: null, changes: 0 }, error);
-          }
-          throw error;
+        return queueOperation(() => {
+          const query = toPostgresQuery(sql, params);
+          return pool.query(query.sql, query.params).then((result) => {
+            const context = {
+              lastID: result.rows?.[0]?.id ?? null,
+              changes: result.rowCount ?? 0,
+            };
+            if (typeof callback === 'function') {
+              callback.call(context, null, result);
+            }
+            return context;
+          }).catch((error) => {
+            if (typeof callback === 'function') {
+              callback.call({ lastID: null, changes: 0 }, error);
+            }
+            throw error;
+          });
         });
       },
       get(sql, params = [], callback) {
-        const query = toPostgresQuery(sql, params);
-        return pool.query(query.sql, query.params).then((result) => {
-          const row = result.rows?.[0];
-          if (typeof callback === 'function') {
-            callback(null, row);
-          }
-          return row;
-        }).catch((error) => {
-          if (typeof callback === 'function') {
-            callback(error);
-          }
-          throw error;
+        return queueOperation(() => {
+          const query = toPostgresQuery(sql, params);
+          return pool.query(query.sql, query.params).then((result) => {
+            const row = result.rows?.[0];
+            if (typeof callback === 'function') {
+              callback(null, row);
+            }
+            return row;
+          }).catch((error) => {
+            if (typeof callback === 'function') {
+              callback(error);
+            }
+            throw error;
+          });
         });
       },
       all(sql, params = [], callback) {
-        const query = toPostgresQuery(sql, params);
-        return pool.query(query.sql, query.params).then((result) => {
-          if (typeof callback === 'function') {
-            callback(null, result.rows);
-          }
-          return result.rows;
-        }).catch((error) => {
-          if (typeof callback === 'function') {
-            callback(error);
-          }
-          throw error;
+        return queueOperation(() => {
+          const query = toPostgresQuery(sql, params);
+          return pool.query(query.sql, query.params).then((result) => {
+            if (typeof callback === 'function') {
+              callback(null, result.rows);
+            }
+            return result.rows;
+          }).catch((error) => {
+            if (typeof callback === 'function') {
+              callback(error);
+            }
+            throw error;
+          });
         });
       },
       close(callback) {
-        return pool.end().then(() => {
+        return queueOperation(() => pool.end().then(() => {
           if (typeof callback === 'function') {
             callback(null);
           }
@@ -95,7 +108,7 @@ function createDatabase(overrides = {}) {
             callback(error);
           }
           throw error;
-        });
+        }));
       },
     };
   }
