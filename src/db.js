@@ -3,9 +3,10 @@ const sqlite3 = require('sqlite3').verbose();
 const { Pool } = require('pg');
 
 function resolveDatabaseConfig(overrides = {}) {
-  const rawClient = overrides.dbClient || process.env.DB_CLIENT || 'sqlite';
-  const dbClient = rawClient && rawClient.toLowerCase().includes('post') ? 'postgres' : 'sqlite';
   const databaseUrl = overrides.databaseUrl || process.env.DATABASE_URL || '';
+  const rawClient = overrides.dbClient || process.env.DB_CLIENT || '';
+  const wantsPostgres = Boolean(databaseUrl) || (rawClient && rawClient.toLowerCase().includes('post'));
+  const dbClient = wantsPostgres ? 'postgres' : 'sqlite';
 
   return {
     client: dbClient,

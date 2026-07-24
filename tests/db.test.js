@@ -12,6 +12,13 @@ test('resolveDatabaseConfig uses postgres when a connection string is provided',
   assert.equal(config.connectionString, 'postgres://user:pass@localhost:5432/asistencia');
 });
 
+test('resolveDatabaseConfig uses postgres when a connection string is provided even without DB_CLIENT', () => {
+  const config = resolveDatabaseConfig({ databaseUrl: 'postgres://user:pass@localhost:5432/asistencia' });
+
+  assert.equal(config.client, 'postgres');
+  assert.equal(config.connectionString, 'postgres://user:pass@localhost:5432/asistencia');
+});
+
 test('resolveDatabaseConfig defaults to sqlite when postgres is not configured', () => {
   const config = resolveDatabaseConfig({ dbClient: 'sqlite' });
 
