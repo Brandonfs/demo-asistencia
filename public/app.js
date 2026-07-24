@@ -528,6 +528,8 @@ if (adminLoginForm) {
 
     authToken = data.token;
     localStorage.setItem('attendanceAdminToken', data.token);
+    localStorage.setItem('attendanceToken', data.token);
+    localStorage.setItem('attendanceUser', JSON.stringify(data.user));
     setAdminAuthenticated(true);
     if (adminStatus) {
       adminStatus.textContent = `Administrador conectado: ${data.user.fullName}`;
@@ -547,6 +549,8 @@ if (logoutAdminBtn) {
     }
     authToken = null;
     localStorage.removeItem('attendanceAdminToken');
+    localStorage.removeItem('attendanceToken');
+    localStorage.removeItem('attendanceUser');
     setAdminAuthenticated(false);
     if (adminStatus) {
       adminStatus.textContent = 'Sesión cerrada.';
@@ -624,7 +628,7 @@ async function initializeSession() {
     }
   }
 
-  const savedToken = localStorage.getItem('attendanceAdminToken');
+  const savedToken = localStorage.getItem('attendanceAdminToken') || localStorage.getItem('attendanceToken');
   if (savedToken) {
     authToken = savedToken;
     const res = await fetch('/api/auth/me', {

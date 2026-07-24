@@ -9,11 +9,26 @@
   <body>
     <main class="container">
       <section class="hero">
-        <h1>Demo de asistencia por módulos</h1>
-        <p>Selecciona el flujo que quieres mostrar o probar.</p>
+        <h1>Asistencia por módulos</h1>
+        <p>Inicia sesión para entrar a la app con tu rol y usar el flujo correspondiente.</p>
       </section>
 
-      <section class="panel landing-grid">
+      <section class="panel auth-panel">
+        <form id="loginForm" class="grid compact">
+          <label>
+            Usuario
+            <input id="loginUsername" required placeholder="admin o empleado" />
+          </label>
+          <label>
+            Contraseña
+            <input id="loginPassword" type="password" required placeholder="admin123" />
+          </label>
+          <button type="submit">Ingresar</button>
+        </form>
+        <p id="loginStatus" class="status-banner">Usa admin / admin123 para entrar como administrador.</p>
+      </section>
+
+      <section class="panel landing-grid hidden" id="landingGrid">
         <a class="landing-card" href="/user.html" data-module="user">
           <h2>Usuario</h2>
           <p>Registro del empleado, cámara y escaneo del QR.</p>
@@ -22,13 +37,59 @@
           <h2>QR</h2>
           <p>Generación del código QR por sede y tipo de registro.</p>
         </a>
-        <a class="landing-card" href="/admin.html" data-module="admin">
+        <a class="landing-card admin-card hidden" href="/admin.html" data-module="admin">
           <h2>Admin</h2>
           <p>Gestión de sedes y revisión de registros.</p>
         </a>
       </section>
     </main>
     <script>
+      const loginForm = document.getElementById('loginForm');
+      const loginStatus = document.getElementById('loginStatus');
+      const landingGrid = document.getElementById('landingGrid');
+      const adminCard = document.querySelector('.admin-card');
+      const loginUsername = document.getElementById('loginUsername');
+      const loginPassword = document.getElementById('loginPassword');
+
+      async function handleLogin(event) {
+        event.preventDefault();
+        loginStatus.textContent = 'Ingresando...';
+
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: loginUsername.value.trim(),
+            password: loginPassword.value.trim(),
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          loginStatus.textContent = data.error || 'No se pudo iniciar sesión.';
+          return;
+        }
+
+        localStorage.setItem('attendanceToken', data.token);
+        localStorage.setItem('attendanceAdminToken', data.token);
+        localStorage.setItem('attendanceUser', JSON.stringify(data.user));
+        loginStatus.textContent = `Bienvenido ${data.user.fullName}`;
+        landingGrid.classList.remove('hidden');
+        adminCard.classList.toggle('hidden', !['admin', 'supervisor'].includes(data.user.role));
+        loginForm.classList.add('hidden');
+      }
+
+      const savedToken = localStorage.getItem('attendanceToken');
+      const savedUser = JSON.parse(localStorage.getItem('attendanceUser') || 'null');
+      if (savedToken) {
+        landingGrid.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+        adminCard.classList.toggle('hidden', !['admin', 'supervisor'].includes(savedUser?.role || 'employee'));
+        loginStatus.textContent = savedUser ? `Sesión activa para ${savedUser.fullName}.` : 'Sesión activa. Elige el módulo.';
+      }
+
+      loginForm.addEventListener('submit', handleLogin);
+
       document.querySelectorAll('.landing-card').forEach((card) => {
         card.addEventListener('click', (event) => {
           event.preventDefault();

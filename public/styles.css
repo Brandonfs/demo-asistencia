@@ -73,6 +73,12 @@ body::before {
   gap: 0.5rem;
 }
 
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
 .grid {
   display: grid;
   gap: 0.8rem;
