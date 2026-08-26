@@ -1,6 +1,6 @@
 {
   "name": "asistencia-app",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Aplicación web para registro de asistencia por QR con captura de datos del dispositivo",
   "main": "server.js",
   "scripts": {
